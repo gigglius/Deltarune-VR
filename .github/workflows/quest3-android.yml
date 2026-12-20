@@ -1,0 +1,58 @@
+name: Quest 3 Android
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_android_build:
+        description: Run the GameMaker Android ARM64 export on the configured self-hosted runner
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    name: Repository preflight
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Check project inputs
+        shell: bash
+        run: |
+          echo "Checking for a GameMaker project..."
+          if find . -type f -name '*.yyp' -not -path './.git/*' -print -quit | grep -q .; then
+            echo "GameMaker project file found."
+          else
+            echo "::warning::No .yyp project is present. Android export cannot run until the original project is imported."
+          fi
+          test -f docs/VR_ARCHITECTURE.md
+          test -f docs/BUILDING.md
+
+  android-arm64:
+    name: GameMaker Android ARM64 export
+    if: github.event_name == 'workflow_dispatch' && inputs.run_android_build
+    runs-on: [self-hosted, windows, x64, gamemaker]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Export Android package
+        shell: pwsh
+        env:
+          GM_IGOR_EXE: ${{ vars.GM_IGOR_EXE }}
+          GM_PROJECT: ${{ vars.GM_PROJECT }}
+          GM_ANDROID_ARGS_JSON: ${{ vars.GM_ANDROID_ARGS_JSON }}
+        run: ./tools/build-android.ps1
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: deltarune-quest3-android
+          path: build/android/**/*.apk
+          if-no-files-found: error
+          retention-days: 14
